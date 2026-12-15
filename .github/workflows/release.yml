@@ -13,6 +13,7 @@ name: Release
 #   secret   SPARKLE_PRIVATE_KEY      EdDSA private key from Sparkle's generate_keys
 #   variable SPARKLE_PUBLIC_ED_KEY    the matching public key
 #   variable XCODE_VERSION            pin an Xcode version (e.g. 26.2)
+#   variable RELEASE_RUNNER           runner image for releases (default xcode-27)
 # With both Sparkle values set, an appcast is published and the app's built-in
 # updater follows this repository's releases.
 
@@ -24,6 +25,12 @@ on:
       tag:
         description: "Existing release tag to (re)build and upload assets for"
         required: true
+      runner:
+        description: "Runner image. xcode-27 is macOS 27 with Xcode 27; use macos-26-intel (Xcode 26) if no xcode-27 runner is available."
+        required: false
+        default: xcode-27
+        type: choice
+        options: [ xcode-27, macos-26, macos-26-intel ]
 
 permissions:
   contents: write
@@ -35,9 +42,9 @@ concurrency:
 jobs:
   release:
     name: Build and upload
-    # macOS 27 Golden Gate with Xcode 27, so the app is built against the
-    # newest SDK. It still runs on macOS 14 and later.
-    runs-on: xcode-27
+    # macOS 27 Golden Gate with Xcode 27 by default, so the app is built
+    # against the newest SDK. It still runs on macOS 14 and later.
+    runs-on: ${{ inputs.runner || vars.RELEASE_RUNNER || 'xcode-27' }}
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
