@@ -21,9 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     # The action previously used here (norio-nomura/action-swiftlint) is no
     # longer maintained and ships a SwiftLint that predates rules used in
-    # .swiftlint.yml. Use SwiftLint's own image instead.
+    # .swiftlint.yml. Use SwiftLint's own image instead, pinned so that new
+    # upstream rules cannot fail the build without a code change.
     container:
-      image: ghcr.io/realm/swiftlint:latest
+      image: ghcr.io/realm/swiftlint:0.61.0
     steps:
       - uses: actions/checkout@v5
       - name: Run SwiftLint
