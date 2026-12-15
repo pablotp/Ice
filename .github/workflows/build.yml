@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      xcode_version:
+        description: "Xcode version to use (prefix, e.g. 26.2 or 27). Empty for the newest release."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Ice.app
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: ${{ inputs.xcode_version || vars.XCODE_VERSION }}
+        run: .github/scripts/select-xcode.sh
+
+      - name: Build
+        run: .github/scripts/build.sh dist
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ice-${{ github.sha }}
+          path: dist/Ice.app
+          retention-days: 7
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.sha }}
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7

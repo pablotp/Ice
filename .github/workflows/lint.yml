@@ -1,4 +1,5 @@
 name: Lint Swift Files
+
 on:
   push:
     branches: [ "main" ]
@@ -11,13 +12,19 @@ on:
       - ".github/workflows/lint.yml"
       - ".swiftlint.yml"
       - "**/*.swift"
+
+permissions:
+  contents: read
+
 jobs:
   swiftlint:
-    if: '!github.event.pull_request.merged'
     runs-on: ubuntu-latest
+    # The action previously used here (norio-nomura/action-swiftlint) is no
+    # longer maintained and ships a SwiftLint that predates rules used in
+    # .swiftlint.yml. Use SwiftLint's own image instead.
+    container:
+      image: ghcr.io/realm/swiftlint:latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v5
       - name: Run SwiftLint
-        uses: norio-nomura/action-swiftlint@3.2.1
-        with:
-          args: --strict
+        run: swiftlint lint --strict --reporter github-actions-logging

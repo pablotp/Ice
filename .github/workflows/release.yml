@@ -1,0 +1,127 @@
+name: Release
+
+# Builds Ice for every published GitHub release and attaches the app to it:
+#   Ice-<version>.dmg   disk image with Ice.app and an Applications link
+#   Ice-<version>.zip   the app alone
+#   SHA256SUMS.txt      checksums of both
+#   appcast.xml         Sparkle update feed (only when signing keys are set)
+#
+# The app is signed ad hoc, since this fork has no Apple Developer ID. See the
+# README for how to open it the first time.
+#
+# Optional configuration (Settings > Secrets and variables > Actions):
+#   secret   SPARKLE_PRIVATE_KEY      EdDSA private key from Sparkle's generate_keys
+#   variable SPARKLE_PUBLIC_ED_KEY    the matching public key
+#   variable XCODE_VERSION            pin an Xcode version (e.g. 26.2)
+# With both Sparkle values set, an appcast is published and the app's built-in
+# updater follows this repository's releases.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build and upload assets for"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and upload
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
+        run: .github/scripts/select-xcode.sh
+
+      - name: Compute version
+        run: |
+          version="${TAG#v}"
+          base_build="$(grep -m1 -E 'CURRENT_PROJECT_VERSION = [0-9]+;' Ice.xcodeproj/project.pbxproj | grep -oE '[0-9]+')"
+          # Sparkle compares CFBundleVersion, so it has to grow with every
+          # release. The run number of this workflow always does.
+          build=$(( base_build + GITHUB_RUN_NUMBER ))
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          echo "::notice title=Version::$version ($build)"
+
+      - name: Point the updater at this repository
+        env:
+          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          plist=Ice/Resources/Info.plist
+          feed="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/appcast.xml"
+          /usr/libexec/PlistBuddy -c "Set :SUFeedURL $feed" "$plist"
+          if [[ -n "$PUBLIC_KEY" ]]; then
+            /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $PUBLIC_KEY" "$plist"
+          fi
+
+      - name: Build
+        run: |
+          .github/scripts/build.sh dist \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD"
+
+      - name: Package
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent Ice.app "Ice-$VERSION.zip"
+          mkdir dmg
+          ditto Ice.app dmg/Ice.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Ice -srcfolder dmg -fs HFS+ -format UDZO -ov "Ice-$VERSION.dmg"
+          rm -rf dmg
+          shasum -a 256 "Ice-$VERSION.dmg" "Ice-$VERSION.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Generate Sparkle appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_PRIVATE_KEY" || -z "$PUBLIC_KEY" ]]; then
+            echo "::notice title=Appcast skipped::Set the SPARKLE_PRIVATE_KEY secret and SPARKLE_PUBLIC_ED_KEY variable to publish updates."
+            exit 0
+          fi
+          tool="$(find build/SourcePackages/artifacts -type f -name generate_appcast -perm -u+x | head -1)"
+          if [[ -z "$tool" ]]; then
+            echo "::error title=Appcast::generate_appcast not found in the Sparkle package"
+            exit 1
+          fi
+          mkdir appcast
+          cp "dist/Ice-$VERSION.zip" appcast/
+          echo "$SPARKLE_PRIVATE_KEY" | "$tool" --ed-key-file - \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            appcast
+          cp appcast/appcast.xml dist/appcast.xml
+
+      - name: Upload to the release
+        run: |
+          cd dist
+          files=("Ice-$VERSION.dmg" "Ice-$VERSION.zip" SHA256SUMS.txt)
+          [[ -f appcast.xml ]] && files+=(appcast.xml)
+          gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-build-log
+          path: build.log
+          if-no-files-found: ignore
