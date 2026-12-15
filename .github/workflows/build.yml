@@ -38,12 +38,16 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Select Xcode
+        timeout-minutes: 5
         env:
           XCODE_VERSION: ${{ inputs.xcode_version || vars.XCODE_VERSION }}
         run: .github/scripts/select-xcode.sh
 
+      # Check builds compile only the runner's own architecture, which halves
+      # the time on the slower Intel runners. Releases are universal.
       - name: Build
-        run: .github/scripts/build.sh dist
+        timeout-minutes: 30
+        run: .github/scripts/build.sh dist ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES
 
       - name: Unit tests
         timeout-minutes: 10
