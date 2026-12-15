@@ -19,7 +19,12 @@ sleep 25
 if kill -0 "$pid" 2>/dev/null; then
     echo "::notice title=Smoke test::Ice launched and was still running after 25 s on macOS $(sw_vers -productVersion)"
     kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
+    # Never wait on an app that does not quit: force it after 10 s.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || exit 0
+        sleep 1
+    done
+    kill -9 "$pid" 2>/dev/null
     exit 0
 fi
 

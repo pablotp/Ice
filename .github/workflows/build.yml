@@ -46,9 +46,11 @@ jobs:
         run: .github/scripts/build.sh dist
 
       - name: Unit tests
+        timeout-minutes: 10
         run: .github/scripts/unit-tests.sh
 
       - name: Launch smoke test
+        timeout-minutes: 3
         run: .github/scripts/smoke-test.sh dist/Ice.app
 
       - name: Upload app
