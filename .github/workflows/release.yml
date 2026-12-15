@@ -1,0 +1,55 @@
+name: Release
+
+# Builds Ice for every published GitHub release and attaches the app to it:
+#   Ice-<version>.dmg   disk image with Ice.app and an Applications link
+#   Ice-<version>.zip   the app alone
+#   SHA256SUMS.txt      checksums of both
+#   appcast.xml         Sparkle update feed (only when signing keys are set)
+#
+# The app is signed ad hoc, since this fork has no Apple Developer ID. See the
+# README for how to open it the first time.
+#
+# Optional configuration (Settings > Secrets and variables > Actions):
+#   secret   SPARKLE_PRIVATE_KEY      EdDSA private key from Sparkle's generate_keys
+#   variable SPARKLE_PUBLIC_ED_KEY    the matching public key
+#   variable XCODE_VERSION            pin an Xcode version (e.g. 26.2)
+# With both Sparkle values set, an appcast is published and the app's built-in
+# updater follows this repository's releases.
+#
+# The release is built on macOS 27 with Xcode 27 (the xcode-27 image). Those
+# runners are scarce; if none picks the job up, or that build fails, it is
+# built on macOS 26 with Xcode 26 instead. Both produce a universal app that
+# runs on macOS 14 and later, macOS 27 included.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build and upload assets for"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  xcode-27:
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      runner: xcode-27
+    secrets: inherit
+
+  fallback:
+    needs: xcode-27
+    if: ${{ always() && needs.xcode-27.result != 'success' }}
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      runner: macos-26-intel
+    secrets: inherit

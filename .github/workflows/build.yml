@@ -1,0 +1,68 @@
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      xcode_version:
+        description: "Xcode version to use (prefix, e.g. 26.2 or 27). Empty for the newest release."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Ice.app (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 27 Golden Gate with Xcode 27 (macOS 27 SDK).
+          - name: macOS 27, Xcode 27
+            runner: xcode-27
+          # macOS 26 Tahoe with Xcode 26 (macOS 26 SDK). The Intel image has
+          # more spare capacity than arm64; the build is universal either way.
+          - name: macOS 26, Xcode 26
+            runner: macos-26-intel
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: ${{ inputs.xcode_version || vars.XCODE_VERSION }}
+        run: .github/scripts/select-xcode.sh
+
+      - name: Build
+        run: .github/scripts/build.sh dist
+
+      - name: Unit tests
+        run: .github/scripts/unit-tests.sh
+
+      - name: Launch smoke test
+        run: .github/scripts/smoke-test.sh dist/Ice.app
+
+      - name: Upload app
+        uses: actions/upload-artifact@v6
+        with:
+          name: Ice-${{ matrix.runner }}-${{ github.sha }}
+          path: dist/Ice.app
+          retention-days: 7
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log-${{ matrix.runner }}-${{ github.sha }}
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
