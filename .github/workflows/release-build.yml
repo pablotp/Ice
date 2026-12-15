@@ -20,7 +20,7 @@ jobs:
   release:
     name: Build and upload (${{ inputs.runner }})
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
@@ -57,6 +57,7 @@ jobs:
           fi
 
       - name: Build
+        timeout-minutes: 45
         run: |
           .github/scripts/build.sh dist \
             MARKETING_VERSION="$VERSION" \
