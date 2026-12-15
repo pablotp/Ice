@@ -48,7 +48,7 @@ jobs:
         run: .github/scripts/smoke-test.sh dist/Ice.app
 
       - name: Upload app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Ice-${{ matrix.runner }}-${{ github.sha }}
           path: dist/Ice.app
@@ -56,7 +56,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: build-log-${{ matrix.runner }}-${{ github.sha }}
           path: build.log
