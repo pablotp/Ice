@@ -57,11 +57,17 @@ jobs:
         timeout-minutes: 3
         run: .github/scripts/smoke-test.sh dist/Ice.app
 
-      - name: Upload app
+      # The same packaging the Release workflow uses, so it is checked before
+      # a release depends on it.
+      - name: Package
+        timeout-minutes: 10
+        run: .github/scripts/package.sh dist "0.0.0-${GITHUB_SHA::7}"
+
+      - name: Upload disk image
         uses: actions/upload-artifact@v6
         with:
           name: Ice-${{ matrix.runner }}-${{ github.sha }}
-          path: dist/Ice.app
+          path: dist/Ice-*.dmg
           retention-days: 7
 
       - name: Upload build log

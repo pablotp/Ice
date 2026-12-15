@@ -64,16 +64,7 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD"
 
       - name: Package
-        run: |
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent Ice.app "Ice-$VERSION.zip"
-          mkdir dmg
-          ditto Ice.app dmg/Ice.app
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname Ice -srcfolder dmg -fs HFS+ -format UDZO -ov "Ice-$VERSION.dmg"
-          rm -rf dmg
-          shasum -a 256 "Ice-$VERSION.dmg" "Ice-$VERSION.zip" > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+        run: .github/scripts/package.sh dist "$VERSION"
 
       - name: Generate Sparkle appcast
         env:
