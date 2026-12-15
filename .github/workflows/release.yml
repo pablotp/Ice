@@ -35,7 +35,9 @@ concurrency:
 jobs:
   release:
     name: Build and upload
-    runs-on: macos-26
+    # macOS 27 Golden Gate with Xcode 27, so the app is built against the
+    # newest SDK. It still runs on macOS 14 and later.
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
