@@ -30,9 +30,10 @@ jobs:
           # macOS 27 Golden Gate with Xcode 27 (macOS 27 SDK).
           - name: macOS 27, Xcode 27
             runner: xcode-27
-          # macOS 26 Tahoe with Xcode 26 (macOS 26 SDK).
+          # macOS 26 Tahoe with Xcode 26 (macOS 26 SDK). The Intel image has
+          # more spare capacity than arm64; the build is universal either way.
           - name: macOS 26, Xcode 26
-            runner: macos-26
+            runner: macos-26-intel
     steps:
       - uses: actions/checkout@v5
 
