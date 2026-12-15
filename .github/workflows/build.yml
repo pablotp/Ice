@@ -44,6 +44,9 @@ jobs:
       - name: Build
         run: .github/scripts/build.sh dist
 
+      - name: Unit tests
+        run: .github/scripts/unit-tests.sh
+
       - name: Launch smoke test
         run: .github/scripts/smoke-test.sh dist/Ice.app
 
