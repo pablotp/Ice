@@ -13,9 +13,13 @@ name: Release
 #   secret   SPARKLE_PRIVATE_KEY      EdDSA private key from Sparkle's generate_keys
 #   variable SPARKLE_PUBLIC_ED_KEY    the matching public key
 #   variable XCODE_VERSION            pin an Xcode version (e.g. 26.2)
-#   variable RELEASE_RUNNER           runner image for releases (default xcode-27)
 # With both Sparkle values set, an appcast is published and the app's built-in
 # updater follows this repository's releases.
+#
+# The release is built on macOS 27 with Xcode 27 (the xcode-27 image). Those
+# runners are scarce; if none picks the job up, or that build fails, it is
+# built on macOS 26 with Xcode 26 instead. Both produce a universal app that
+# runs on macOS 14 and later, macOS 27 included.
 
 on:
   release:
@@ -25,12 +29,6 @@ on:
       tag:
         description: "Existing release tag to (re)build and upload assets for"
         required: true
-      runner:
-        description: "Runner image. xcode-27 is macOS 27 with Xcode 27; use macos-26-intel (Xcode 26) if no xcode-27 runner is available."
-        required: false
-        default: xcode-27
-        type: choice
-        options: [ xcode-27, macos-26, macos-26-intel ]
 
 permissions:
   contents: write
@@ -40,97 +38,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and upload
-    # macOS 27 Golden Gate with Xcode 27 by default, so the app is built
-    # against the newest SDK. It still runs on macOS 14 and later.
-    runs-on: ${{ inputs.runner || vars.RELEASE_RUNNER || 'xcode-27' }}
-    timeout-minutes: 60
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+  xcode-27:
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      runner: xcode-27
+    secrets: inherit
 
-      - name: Select Xcode
-        env:
-          XCODE_VERSION: ${{ vars.XCODE_VERSION }}
-        run: .github/scripts/select-xcode.sh
-
-      - name: Compute version
-        run: |
-          version="${TAG#v}"
-          base_build="$(grep -m1 -E 'CURRENT_PROJECT_VERSION = [0-9]+;' Ice.xcodeproj/project.pbxproj | grep -oE '[0-9]+')"
-          # Sparkle compares CFBundleVersion, so it has to grow with every
-          # release. The run number of this workflow always does.
-          build=$(( base_build + GITHUB_RUN_NUMBER ))
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "BUILD=$build" >> "$GITHUB_ENV"
-          echo "::notice title=Version::$version ($build)"
-
-      - name: Point the updater at this repository
-        env:
-          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
-        run: |
-          plist=Ice/Resources/Info.plist
-          feed="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/appcast.xml"
-          /usr/libexec/PlistBuddy -c "Set :SUFeedURL $feed" "$plist"
-          if [[ -n "$PUBLIC_KEY" ]]; then
-            /usr/libexec/PlistBuddy -c "Set :SUPublicEDKey $PUBLIC_KEY" "$plist"
-          fi
-
-      - name: Build
-        run: |
-          .github/scripts/build.sh dist \
-            MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="$BUILD"
-
-      - name: Package
-        run: |
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent Ice.app "Ice-$VERSION.zip"
-          mkdir dmg
-          ditto Ice.app dmg/Ice.app
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname Ice -srcfolder dmg -fs HFS+ -format UDZO -ov "Ice-$VERSION.dmg"
-          rm -rf dmg
-          shasum -a 256 "Ice-$VERSION.dmg" "Ice-$VERSION.zip" > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Generate Sparkle appcast
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
-        run: |
-          if [[ -z "$SPARKLE_PRIVATE_KEY" || -z "$PUBLIC_KEY" ]]; then
-            echo "::notice title=Appcast skipped::Set the SPARKLE_PRIVATE_KEY secret and SPARKLE_PUBLIC_ED_KEY variable to publish updates."
-            exit 0
-          fi
-          tool="$(find build/SourcePackages/artifacts -type f -name generate_appcast -perm -u+x | head -1)"
-          if [[ -z "$tool" ]]; then
-            echo "::error title=Appcast::generate_appcast not found in the Sparkle package"
-            exit 1
-          fi
-          mkdir appcast
-          cp "dist/Ice-$VERSION.zip" appcast/
-          echo "$SPARKLE_PRIVATE_KEY" | "$tool" --ed-key-file - \
-            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
-            appcast
-          cp appcast/appcast.xml dist/appcast.xml
-
-      - name: Upload to the release
-        run: |
-          cd dist
-          files=("Ice-$VERSION.dmg" "Ice-$VERSION.zip" SHA256SUMS.txt)
-          [[ -f appcast.xml ]] && files+=(appcast.xml)
-          gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
-
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-build-log
-          path: build.log
-          if-no-files-found: ignore
+  fallback:
+    needs: xcode-27
+    if: ${{ always() && needs.xcode-27.result != 'success' }}
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+      runner: macos-26-intel
+    secrets: inherit
