@@ -69,7 +69,7 @@ The app is written to `build/Build/Products/Release/Ice.app`.
 
 ### Releases
 
-Publishing a GitHub release runs the [Release workflow](.github/workflows/release.yml). It builds the tagged commit and attaches the DMG, the zip and checksums to the release. To let the built-in updater install new releases, create a key pair with Sparkle's `generate_keys`. Store the private key as the `SPARKLE_PRIVATE_KEY` secret and the public key as the `SPARKLE_PUBLIC_ED_KEY` repository variable. Each release then also gets a signed `appcast.xml`.
+Publishing a GitHub release runs the [Release workflow](.github/workflows/release.yml). Pushing a tag such as `v0.12.0` (or `v0.12.0-beta.1` for a pre-release) does the same: [Release from tag](.github/workflows/tag-release.yml) creates the release first. Either way, the workflow builds the tagged commit and attaches the DMG, the zip and checksums to the release. To let the built-in updater install new releases, create a key pair with Sparkle's `generate_keys`. Store the private key as the `SPARKLE_PRIVATE_KEY` secret and the public key as the `SPARKLE_PUBLIC_ED_KEY` repository variable. Each release then also gets a signed `appcast.xml`.
 
 ## Features/Roadmap
 

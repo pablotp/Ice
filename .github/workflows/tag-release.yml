@@ -1,0 +1,62 @@
+name: Release from tag
+
+# Pushing a tag that starts with "v" (e.g. v0.12.0 or v0.12.0-beta.1) creates
+# the GitHub release for it and builds it, like publishing a release by hand.
+# Tags with a "-" suffix become pre-releases.
+#
+# A release created with the workflow token does not start other workflows,
+# so this workflow runs the build itself. If the release already exists (it
+# was published by hand, which also creates the tag), it does nothing and
+# leaves the build to the Release workflow.
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  create:
+    name: Create release
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.create.outputs.created }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - id: create
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice title=Release exists::$TAG already has a release; the Release workflow builds it."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          flags=()
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Ice ${TAG#v}" --generate-notes "${flags[@]}"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+  xcode-27:
+    needs: create
+    if: ${{ needs.create.outputs.created == 'true' }}
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.ref_name }}
+      runner: xcode-27
+    secrets: inherit
+
+  fallback:
+    needs: [ create, xcode-27 ]
+    if: ${{ always() && needs.create.outputs.created == 'true' && needs.xcode-27.result != 'success' }}
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ github.ref_name }}
+      runner: macos-26-intel
+    secrets: inherit
