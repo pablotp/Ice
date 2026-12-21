@@ -128,9 +128,15 @@ final class AccessibilityPermission: Permission {
                 "Arrange menu bar items.",
             ],
             isRequired: true,
-            // macOS shows the Accessibility prompt only once per app. Open
-            // the pane as well, so the button still works after that.
-            settingsURL: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+            // macOS shows the Accessibility prompt only once per app, so open
+            // System Settings as well. macOS 27 moved this permission out of
+            // the Accessibility list (Device Control and Data Access, later
+            // System & App Protection Override), so open Privacy & Security.
+            settingsURL: URL(
+                string: ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+                    ? "x-apple.systempreferences:com.apple.preference.security"
+                    : "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            ),
             check: {
                 AXHelpers.isProcessTrusted()
             },
