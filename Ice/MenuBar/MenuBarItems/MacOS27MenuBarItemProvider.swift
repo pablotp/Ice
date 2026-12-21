@@ -250,13 +250,28 @@ enum MacOS27MenuBarItemProvider {
         for agent in agents {
             guard let application = AXHelpers.application(for: agent) else { continue }
             let windows: [UIElement] = (try? application.arrayAttribute(.windows)) ?? []
+            // MenuBarAgent can publish several windows for the same bar (one
+            // per Space, for example), each a copy of the same containers.
+            // Read one window per bar, or every owner's frames repeat and the
+            // left-to-right match below gives several items the same frame.
+            var barFrames = [CGRect]()
             for window in windows {
+                let windowFrame = AXHelpers.frame(for: window)
+                if let windowFrame, barFrames.contains(windowFrame) { continue }
+                var framesByOwner = [pid_t: [CGRect]]()
+                var overflowFrames = [CGRect]()
                 for child in AXHelpers.children(for: window) {
                     guard let frame = AXHelpers.frame(for: child) else { continue }
                     let childPID = AXHelpers.pid(for: child)
                     if AXHelpers.role(for: child) == .button, childPID == agent.processIdentifier {
                         // The overflow control sits beside the containers.
-                        geometry.overflowFrames.append(frame)
+                        overflowFrames.append(frame)
+                        continue
+                    }
+                    // Live Activity indicators (such as the one for System &
+                    // App Protection Override) sit in the bar but aren't status
+                    // item containers. Counting them shifts the match below.
+                    if AXHelpers.identifier(for: child)?.hasPrefix("live-activity-") == true {
                         continue
                     }
                     // The container nests the owning app's own element.
@@ -264,8 +279,13 @@ enum MacOS27MenuBarItemProvider {
                         .compactMap { AXHelpers.pid(for: $0) }
                         .first { $0 != agent.processIdentifier } ?? childPID
                     guard let owner else { continue }
-                    geometry.framesByOwner[owner, default: []].append(frame)
+                    framesByOwner[owner, default: []].append(frame)
                 }
+                // An empty copy doesn't claim its bar; a later one may be filled.
+                guard !framesByOwner.isEmpty || !overflowFrames.isEmpty else { continue }
+                if let windowFrame { barFrames.append(windowFrame) }
+                geometry.overflowFrames += overflowFrames
+                geometry.framesByOwner.merge(framesByOwner) { $0 + $1 }
             }
         }
         for (owner, frames) in geometry.framesByOwner {
