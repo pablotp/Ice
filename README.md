@@ -39,7 +39,7 @@ Ice is a powerful menu bar management tool. While its primary function is hiding
    xattr -dr com.apple.quarantine /Applications/Ice.app
    ```
 
-3. Grant Accessibility access (required) and Screen Recording access (optional, for item images) when Ice asks.
+3. Grant Accessibility access (required) and Screen Recording access (optional, for item images) when Ice asks. On macOS 27, Ice is not listed under **Privacy & Security > Accessibility**, which now holds only assistive apps. Look for it under **Device Control and Data Access** (macOS 27.0 to 27.2) or **System & App Protection Override** (macOS 27.3) instead.
 
 macOS ties these permissions to the app's signature, which changes with every ad hoc build. If Ice keeps asking for a permission it already has after an update, remove Ice from that list in System Settings and grant it again:
 
